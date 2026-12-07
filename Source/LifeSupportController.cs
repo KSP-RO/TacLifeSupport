@@ -63,6 +63,7 @@ namespace Tac
         private VesselSorter vesselSorter;
         private bool backgroundProcessingAvailable = false; //This is the backgroundProcessing Mod
         private bool backgroundResourcesAvailable = false; //This is TAC LS backgroundResources processing DLL
+        private bool realBatteryAvailable = false; //RealBattery: EC buffer backed by StoredCharge, read and drained through its power ledger
 
         #endregion
 
@@ -147,6 +148,7 @@ namespace Tac
 
             backgroundResourcesAvailable = RSTUtils.Utilities.IsModInstalled("BackgroundResources");
             backgroundProcessingAvailable = RSTUtils.Utilities.IsModInstalled("BackgroundProcessing");
+            realBatteryAvailable = RealBatteryPowerLedgerWrapper.Init();
         }
 
         void OnDestroy()
@@ -677,6 +679,12 @@ namespace Tac
             vessel.GetConnectedResourceTotals(globalsettings.WaterId, out vesselInfo.remainingWater,out vesselInfo.maxWater);
             vessel.GetConnectedResourceTotals(globalsettings.OxygenId, out vesselInfo.remainingOxygen,out vesselInfo.maxOxygen);
             vessel.GetConnectedResourceTotals(globalsettings.ElectricityId, out vesselInfo.remainingElectricity,out vesselInfo.maxElectricity);
+            if (realBatteryAvailable)
+            {
+                //RealBattery keeps most of the energy as StoredCharge behind a small EC buffer.
+                vesselInfo.remainingElectricity += RealBatteryPowerLedgerWrapper.GetAvailableEc(vessel);
+                vesselInfo.maxElectricity += RealBatteryPowerLedgerWrapper.GetEffectiveMaxEc(vessel);
+            }
             double maxCO2 = 0f;
             double maxWaste = 0f;
             double maxWasteWater = 0f;
@@ -706,6 +714,11 @@ namespace Tac
                 UnloadedResourceProcessing.GetResourceTotals(vessel.protoVessel, globalsettings.Water, out vesselInfo.remainingWater, out vesselInfo.maxWater);
                 UnloadedResourceProcessing.GetResourceTotals(vessel.protoVessel, globalsettings.Oxygen, out vesselInfo.remainingOxygen, out vesselInfo.maxOxygen);
                 UnloadedResourceProcessing.GetResourceTotals(vessel.protoVessel, globalsettings.Electricity, out vesselInfo.remainingElectricity, out vesselInfo.maxElectricity);
+                if (realBatteryAvailable)
+                {
+                    vesselInfo.remainingElectricity += RealBatteryPowerLedgerWrapper.GetAvailableEcUnloaded(vessel);
+                    vesselInfo.maxElectricity += RealBatteryPowerLedgerWrapper.GetEffectiveMaxEcUnloaded(vessel);
+                }
                 double maxCO2 = 0f;
                 double maxWaste = 0f;
                 double maxWasteWater = 0f;
@@ -1278,6 +1291,15 @@ namespace Tac
                     else if (settings_sec1.backgroundresources && backgroundResourcesAvailable)
                     {
                         UnloadedResourceProcessing.RequestResource(vessel.protoVessel, globalsettings.Electricity, desiredElectricity, out electricityObtained);
+                    }
+                    if (realBatteryAvailable && desiredElectricity - electricityObtained > 1e-6)
+                    {
+                        //The EC buffer did not cover it: the rest comes from RealBattery's StoredCharge.
+                        double shortfall = desiredElectricity - electricityObtained;
+                        if (vessel.loaded)
+                            electricityObtained += RealBatteryPowerLedgerWrapper.ReportConsumedEc(vessel, shortfall, deltaTime);
+                        else if (settings_sec1.backgroundresources && backgroundResourcesAvailable)
+                            electricityObtained += RealBatteryPowerLedgerWrapper.ReportConsumedEcUnloaded(vessel, shortfall, deltaTime);
                     }
                     vesselInfo.lastElectricity += deltaTime - ((desiredElectricity - electricityObtained) / rate);
                 }

@@ -116,6 +116,7 @@
     <Compile Include="RosterWindow.cs" />
     <Compile Include="CrewMemberInfo.cs" />
     <Compile Include="LifeSupportController.cs" />
+    <Compile Include="RealBatteryPowerLedgerWrapper.cs" />
     <Compile Include="LifeSupportModule.cs" />
     <Compile Include="LifeSupportMonitoringWindow.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
